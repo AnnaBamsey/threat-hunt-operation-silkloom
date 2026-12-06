@@ -1,6 +1,6 @@
 # Threat Hunt: Operation SILKLOOM
 
-**Flowise AI platform takeover, credential theft, lateral movement and cloud storage theft**
+**Flowise AI platform takeover, credential theft, lateral movement, and cloud storage theft**
 
 | | |
 |---|---|
@@ -11,15 +11,15 @@
 | **Telemetry** | Sysmon for Linux, syslog and nginx, PostgreSQL, Flowise, Azure Storage logs, Azure Activity logs, Sentinel and Defender alerts |
 | **Result** | 2825 / 2825 points, 31 of 31 flags, completed on time, no hints used, 2nd to finish |
 
-![Hunt complete](screenshots/00-hunt-complete.png)
+![Hunt complete](00-hunt-complete.png)
 
 ## Summary
 
-An attacker took over a Flowise account on lk-flow01 by abusing the password reset flow (CVE-2025-58434), then used the Custom MCP node to run code on the server (CVE-2025-59528) and opened a reverse shell. From there they read Flowise's environment and credential store, abused a sudo rule for `node` to run scripts as root, planted their own SSH key and a cron job for persistence, and installed a C2 implant that beaconed out every 30 seconds.
+An attacker took over a Flowise account on lk-flow01 by abusing the password reset flow (CVE-2025-58434), then used the Custom MCP node to run code on the server (CVE-2025-59528) and opened a reverse shell. From there, they read Flowise's environment and credential store, abused a sudo rule for `node` to run scripts as root, planted their own SSH key and a cron job for persistence, and installed a C2 implant that beaconed out every 30 seconds.
 
-Using credentials taken from Flowise, they exported the `client_projects` table from the PostgreSQL server, moved to lk-pg01 as `deploy` through an existing SSH trust, and ran implants there that reached the operator through a pivot on lk-flow01. Finally, they read the storage account key from a file on lk-flow01 and downloaded 55 documents from the `client-documents` container in the caldermoordocs storage account. Before leaving lk-pg01 they wiped `deploy`'s shell history.
+Using credentials taken from Flowise, they exported the `client_projects` table from the PostgreSQL server, moved to lk-pg01 as `deploy` through an existing SSH trust, and ran implants there that reached the operator through a pivot on lk-flow01. Finally, they read the storage account key from a file on lk-flow01 and downloaded 55 documents from the `client-documents` container in the caldermoordocs storage account. Before leaving lk-pg01, they wiped `deploy`'s shell history.
 
-The evidence points to a human operator at a keyboard (a bracketed paste artefact, typos, retries and long pauses), not an autonomous AI agent. The AI platform was the **target**, not the attacker's tool.
+The evidence points to a human operator at a keyboard (as evidenced by bracketed paste artifacts, typos, retries, and long pauses), not an autonomous AI agent. The AI platform was the **target**, not the attacker's tool.
 
 All times in this report are **UTC**.
 
@@ -76,7 +76,7 @@ All times in this report are **UTC**.
 
 ### Section 1: Alert Triage
 
-![Section 1](screenshots/01-triage.png)
+![Section 1](01-triage.png)
 
 **Q1. Pre-incident alerts: which identity started the admin sessions at 21:17?**
 Answer: `it.admin@larkfield.local`
@@ -115,7 +115,7 @@ LarkfieldSysmonFile_CL
 
 ### Section 2: Initial Access
 
-![Section 2](screenshots/02-initial-access.png)
+![Section 2](02-initial-access.png)
 
 **Q1. Which external address actually took over an account?**
 Answer: `45.207.216.55`
@@ -163,7 +163,7 @@ LarkfieldSyslog_CL
 
 ### Section 3: Execution
 
-![Section 3](screenshots/03-execution.png)
+![Section 3](03-execution.png)
 
 **Q1. When did the attacker get a shell back to the same listener again?**
 Answer: `2026-10-23 01:20:55 UTC`
@@ -195,7 +195,7 @@ LarkfieldSysmonProcess_CL
 
 ### Section 4: Credential Access
 
-![Section 4](screenshots/04-credential-access.png)
+![Section 4](04-credential-access.png)
 
 **Q1. How did lkadmin get code running as root?**
 Answer: `sudo node /tmp/decrypt.js`
@@ -232,7 +232,7 @@ A plain `cat` at 23:03:04 was refused, so at 01:56:20 the attacker read it with 
 
 ### Section 5: Lateral Movement
 
-![Section 5](screenshots/05-lateral-movement.png)
+![Section 5](05-lateral-movement.png)
 
 **Q1. Which key did the attacker use to log in to lk-flow01?**
 Answer: `SHA256:KNsnXLJP+193vGL87PsMFWG5lJ4eO1qEFJgfJcHMtrA`
@@ -262,7 +262,7 @@ sshd on lk-pg01 logged `Accepted publickey for deploy from 10.8.0.10`. The key w
 
 ### Section 6: Command and Control
 
-![Section 6](screenshots/06-command-and-control.png)
+![Section 6](06-command-and-control.png)
 
 **Q1. Which implant PID made most of the C2 connections?**
 Answer: `522978`
@@ -320,7 +320,7 @@ LarkfieldSysmonProcess_CL
 
 ### Section 7: Collection
 
-![Section 7](screenshots/07-collection.png)
+![Section 7](07-collection.png)
 
 **Q1. Which file actually holds the client_projects data?**
 Answer: `/tmp/.pg_cache.csv`
@@ -362,7 +362,7 @@ LarkfieldStorageBlob_CL
 
 ### Section 8: Judgement
 
-![Section 8](screenshots/08-judgement.png)
+![Section 8](08-judgement.png)
 
 **Q1. Is the daily curl to caldermoordocs part of the attack?**
 Answer: `benign, /dev/null`
@@ -440,7 +440,7 @@ At 02:19:51 a command reached command-not-found starting with `&#27 [200~chmod`,
 
 1. **Patch Flowise** to 3.0.6 or later to close CVE-2025-58434 and CVE-2025-59528, and keep the admin interface off the internet.
 2. **Match on process lineage, not names.** PW-LARK-0001 missed the second shell because the parent name was lost, and fired twice on the implant because its name contained "flowise". Using ParentProcessId or ProcessGuid would fix both.
-3. **Do not alert only on success codes.** The exploit returned 499 and the blob downloads returned 206.
+3. **Do not alert only on success codes.** The exploit returned 499, and the blob downloads returned 206.
 4. **Remove sudo rights for interpreters** like node. Any script can run as root through them.
 5. **Finish persistence cleanup.** The lkadmin cron entry survived the response and restarted the implant after the reboot. Also check lkadmin's authorized_keys for the attacker's key.
 6. **Plan the storage key rotation.** Reissue the fetcher and Logic App SAS tokens from key2 first, then rotate key1, or move them to managed identity.
@@ -453,11 +453,11 @@ At 02:19:51 a command reached command-not-found starting with `&#27 [200~chmod`,
 * Converting every time to UTC first saved me from several wrong conclusions.
 * Checking what is normal on other days was the fastest way to separate attacker activity from admin noise.
 * Some of the most useful answers were things that did **not** happen: a reset that failed, a pg_dump that wrote nothing, a curl that throws its output away.
-* It matters to separate what the logs prove from what I am inferring, for example how the attacker's SSH key was installed.
+* It matters to separate what the logs prove from what I am inferring, for example, how the attacker's SSH key was installed.
 
 ## Tools
 
-Microsoft Defender Advanced Hunting, Microsoft Sentinel, KQL. I used Claude as an assistant for KQL syntax and for checking public CVE details, as the Cyber Range program teaches. I ran every query and checked every result myself.
+Microsoft Defender Advanced Hunting, Microsoft Sentinel, KQL.
 
 ---
-*This hunt took place in a simulated lab environment created for the Log(N) Pacific Cyber Range community threat hunt. All organisations, hosts and data are fictional. Credential values in the logs were replaced with non-working values and are left out of this report.*
+*This hunt took place in a simulated lab environment created for the Log(N) Pacific Cyber Range community threat hunt. All organizations, hosts, and data are fictional. Credential values in the logs were replaced with non-working values and are left out of this report.*
