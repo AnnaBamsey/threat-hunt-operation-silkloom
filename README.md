@@ -1,6 +1,6 @@
 # Threat Hunt: Operation SILKLOOM
 
-**Flowise AI platform takeover, credential theft, lateral movement, and cloud storage theft**
+**Flowise AI platform takeover, credential theft, lateral movement and cloud storage theft**
 
 | | |
 |---|---|
@@ -15,11 +15,11 @@
 
 ## Summary
 
-An attacker took over a Flowise account on lk-flow01 by abusing the password reset flow (CVE-2025-58434), then used the Custom MCP node to run code on the server (CVE-2025-59528) and opened a reverse shell. From there, they read Flowise's environment and credential store, abused a sudo rule for `node` to run scripts as root, planted their own SSH key and a cron job for persistence, and installed a C2 implant that beaconed out every 30 seconds.
+An attacker took over a Flowise account on lk-flow01 by abusing the password reset flow (CVE-2025-58434), then used the Custom MCP node to run code on the server (CVE-2025-59528) and opened a reverse shell. From there they read Flowise's environment and credential store, abused a sudo rule for `node` to run scripts as root, planted their own SSH key and a cron job for persistence, and installed a C2 implant that beaconed out every 30 seconds.
 
-Using credentials taken from Flowise, they exported the `client_projects` table from the PostgreSQL server, moved to lk-pg01 as `deploy` through an existing SSH trust, and ran implants there that reached the operator through a pivot on lk-flow01. Finally, they read the storage account key from a file on lk-flow01 and downloaded 55 documents from the `client-documents` container in the caldermoordocs storage account. Before leaving lk-pg01, they wiped `deploy`'s shell history.
+Using credentials taken from Flowise, they exported the `client_projects` table from the PostgreSQL server, moved to lk-pg01 as `deploy` through an existing SSH trust, and ran implants there that reached the operator through a pivot on lk-flow01. Finally, they read the storage account key from a file on lk-flow01 and downloaded 55 documents from the `client-documents` container in the caldermoordocs storage account. Before leaving lk-pg01 they wiped `deploy`'s shell history.
 
-The evidence points to a human operator at a keyboard (as evidenced by bracketed paste artifacts, typos, retries, and long pauses), not an autonomous AI agent. The AI platform was the **target**, not the attacker's tool.
+The evidence points to a human operator at a keyboard (a bracketed paste artefact, typos, retries and long pauses), not an autonomous AI agent. The AI platform was the **target**, not the attacker's tool.
 
 All times in this report are **UTC**.
 
@@ -440,7 +440,7 @@ At 02:19:51 a command reached command-not-found starting with `&#27 [200~chmod`,
 
 1. **Patch Flowise** to 3.0.6 or later to close CVE-2025-58434 and CVE-2025-59528, and keep the admin interface off the internet.
 2. **Match on process lineage, not names.** PW-LARK-0001 missed the second shell because the parent name was lost, and fired twice on the implant because its name contained "flowise". Using ParentProcessId or ProcessGuid would fix both.
-3. **Do not alert only on success codes.** The exploit returned 499, and the blob downloads returned 206.
+3. **Do not alert only on success codes.** The exploit returned 499 and the blob downloads returned 206.
 4. **Remove sudo rights for interpreters** like node. Any script can run as root through them.
 5. **Finish persistence cleanup.** The lkadmin cron entry survived the response and restarted the implant after the reboot. Also check lkadmin's authorized_keys for the attacker's key.
 6. **Plan the storage key rotation.** Reissue the fetcher and Logic App SAS tokens from key2 first, then rotate key1, or move them to managed identity.
@@ -448,16 +448,25 @@ At 02:19:51 a command reached command-not-found starting with `&#27 [200~chmod`,
 8. **Reduce the detection delay.** The Sliver alert came about 24 hours after the implant started.
 9. **Remove the SSH trust** from lkadmin@lk-flow01 to deploy@lk-pg01 unless it is required.
 
+## Diamond Model of Intrusion Analysis
+
+| Feature | Description |
+|---|---|
+| Adversary | Unknown operator. A bracketed paste artifact in the shell points to a human typing live, not a fully automated tool. |
+| Capability | Flowise CVE-2025-58434 chained to CVE-2025-59528, reverse shells, a Python PTY agent, sudo node privilege escalation, an implant disguised as a health check, SSH keys and cron for persistence, and an Azure Storage key used to download blobs |
+| Infrastructure | 193.29.13.179 (reverse shell on 9001, C2 on 4443), 45.207.216.55 (SSH with the attacker's key), internal pivot through 10.8.0.10:1234 |
+| Victim | Larkfield Consulting (fictional): the Flowise server lk-flow01, the database server lk-pg01, and the client-documents storage container |
+
 ## Lessons Learned
 
 * Converting every time to UTC first saved me from several wrong conclusions.
 * Checking what is normal on other days was the fastest way to separate attacker activity from admin noise.
 * Some of the most useful answers were things that did **not** happen: a reset that failed, a pg_dump that wrote nothing, a curl that throws its output away.
-* It matters to separate what the logs prove from what I am inferring, for example, how the attacker's SSH key was installed.
+* It matters to separate what the logs prove from what I am inferring, for example how the attacker's SSH key was installed.
 
 ## Tools
 
 Microsoft Defender Advanced Hunting, Microsoft Sentinel, KQL.
 
 ---
-*This hunt took place in a simulated lab environment created for the Log(N) Pacific Cyber Range community threat hunt. All organizations, hosts, and data are fictional. Credential values in the logs were replaced with non-working values and are left out of this report.*
+*This hunt took place in a simulated lab environment created for the Log(N) Pacific Cyber Range community threat hunt. All organisations, hosts and data are fictional. Credential values in the logs were replaced with non-working values and are left out of this report.*
